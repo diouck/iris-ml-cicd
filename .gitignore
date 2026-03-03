@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+
+# DVC
+/data/raw/iris.csv
+/data/processed/
+
+# Models
+/models/*.joblib
+
+# Reports (générés)
+/reports/*.html
+/reports/*.json
+/reports/*.png
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Pytest
+.pytest_cache/

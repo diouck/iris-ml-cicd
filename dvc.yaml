@@ -1,0 +1,78 @@
+# ============================================================
+# dvc.yaml — Pipeline DVC reproductible pour IRIS ML
+# ============================================================
+# Exécuter : dvc repro
+# Visualiser : dvc dag
+# Métriques : dvc metrics show
+# ============================================================
+
+stages:
+  load_data:
+    cmd: python src/load_data.py
+    deps:
+      - src/load_data.py
+      - config/params.yaml
+    outs:
+      - data/raw/iris.csv
+
+  preprocess:
+    cmd: python src/preprocess.py
+    deps:
+      - src/preprocess.py
+      - config/params.yaml
+      - data/raw/iris.csv
+    params:
+      - config/params.yaml:
+          - data.test_size
+          - data.random_state
+    outs:
+      - data/processed/train.csv
+      - data/processed/test.csv
+      - data/processed/scaler_params.json
+
+  train:
+    cmd: python src/train.py
+    deps:
+      - src/train.py
+      - config/params.yaml
+      - data/processed/train.csv
+    params:
+      - config/params.yaml:
+          - model.params
+    outs:
+      - models/model.joblib
+
+  evaluate:
+    cmd: python src/evaluate.py
+    deps:
+      - src/evaluate.py
+      - config/params.yaml
+      - data/processed/test.csv
+      - models/model.joblib
+    params:
+      - config/params.yaml:
+          - evaluate.min_accuracy
+    metrics:
+      - reports/metrics.json:
+          cache: false
+    plots:
+      - reports/confusion_matrix.png:
+          cache: false
+    outs:
+      - reports/classification_report.json:
+          cache: false
+
+  detect_drift:
+    cmd: python src/detect_drift.py
+    deps:
+      - src/detect_drift.py
+      - config/params.yaml
+      - data/processed/train.csv
+      - data/processed/test.csv
+    outs:
+      - reports/data_drift_report.html:
+          cache: false
+      - reports/data_drift_report.json:
+          cache: false
+      - reports/drift_summary.json:
+          cache: false

@@ -1,0 +1,50 @@
+# ============================================================
+# params.yaml — Configuration du pipeline ML IRIS
+# ============================================================
+
+# --- Data ---
+data:
+  raw_path: data/raw/iris.csv
+  processed_dir: data/processed
+  test_size: 0.2
+  random_state: 42
+  target_column: species
+
+# --- Features ---
+features:
+  numerical:
+    - sepal_length
+    - sepal_width
+    - petal_length
+    - petal_width
+
+# --- Model ---
+model:
+  type: RandomForest
+  params:
+    n_estimators: 100
+    max_depth: 5
+    min_samples_split: 2
+    min_samples_leaf: 1
+    random_state: 42
+  output_path: models/model.joblib
+
+# --- Evaluation ---
+evaluate:
+  metrics_path: reports/metrics.json
+  confusion_matrix_path: reports/confusion_matrix.png
+  classification_report_path: reports/classification_report.json
+  min_accuracy: 0.90  # Seuil minimum accepté
+
+# --- Drift Detection ---
+drift:
+  reference_data_path: data/processed/train.csv
+  current_data_path: data/processed/test.csv
+  report_path: reports/data_drift_report.html
+  report_json_path: reports/data_drift_report.json
+  drift_threshold: 0.1  # Seuil de drift par feature
+
+# --- Prefect ---
+prefect:
+  flow_name: iris-ml-pipeline
+  schedule_interval_minutes: 60  # Ré-exécution optionnelle

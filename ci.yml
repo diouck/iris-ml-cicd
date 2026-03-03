@@ -1,0 +1,129 @@
+# ============================================================
+# GitHub Actions CI/CD — IRIS ML Pipeline
+# ============================================================
+# Déclenché à chaque push/PR sur main.
+# Étapes :
+#   1. Setup Python + dépendances
+#   2. Exécute le pipeline DVC
+#   3. Lance les tests
+#   4. Vérifie les métriques
+#   5. Génère le rapport de drift
+#   6. Commente la PR avec les résultats (CML)
+# ============================================================
+
+name: IRIS ML CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ml-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Checkout du code
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # 2. Setup Python
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      # 3. Installer les dépendances
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 4. Configurer DVC (stockage local dans le runner)
+      - name: Setup DVC
+        run: |
+          dvc init --no-scm || true
+          mkdir -p /tmp/dvc-local-storage
+          dvc remote add -d localstorage /tmp/dvc-local-storage || true
+
+      # 5. Exécuter le pipeline complet
+      - name: Run ML Pipeline
+        run: |
+          python src/load_data.py
+          python src/preprocess.py
+          python src/train.py
+          python src/evaluate.py
+
+      # 6. Tests de qualité données
+      - name: Run Data Quality Tests
+        run: python -m pytest tests/test_data.py -v --tb=short
+
+      # 7. Tests de qualité modèle
+      - name: Run Model Quality Tests
+        run: python -m pytest tests/test_model.py -v --tb=short
+
+      # 8. Vérifier les métriques
+      - name: Check Metrics
+        run: |
+          echo "📊 Métriques du modèle :"
+          cat reports/metrics.json
+          python -c "
+          import json
+          with open('reports/metrics.json') as f:
+              m = json.load(f)
+          assert m['accuracy'] >= 0.90, f'Accuracy trop basse: {m[\"accuracy\"]}'
+          print('✅ Métriques validées')
+          "
+
+      # 9. Détection de drift
+      - name: Run Drift Detection
+        run: python src/detect_drift.py || echo "⚠️ Drift détecté"
+
+      # 10. Publier les artefacts
+      - name: Upload Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ml-reports
+          path: |
+            reports/metrics.json
+            reports/classification_report.json
+            reports/confusion_matrix.png
+            reports/data_drift_report.html
+            reports/drift_summary.json
+
+      # 11. Commenter la PR avec les résultats (si PR)
+      - name: Comment PR with Results
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const metrics = JSON.parse(fs.readFileSync('reports/metrics.json', 'utf8'));
+
+            let driftInfo = 'N/A';
+            try {
+              const drift = JSON.parse(fs.readFileSync('reports/drift_summary.json', 'utf8'));
+              driftInfo = drift.dataset_drift ? '⚠️ Drift détecté' : '✅ Pas de drift';
+            } catch(e) {}
+
+            const body = `## 🌸 IRIS ML Pipeline — Résultats
+
+            | Métrique | Valeur |
+            |----------|--------|
+            | Accuracy | ${metrics.accuracy} |
+            | Precision | ${metrics.precision} |
+            | Recall | ${metrics.recall} |
+            | F1 Score | ${metrics.f1_score} |
+            | Data Drift | ${driftInfo} |
+
+            📊 Rapports complets disponibles dans les artefacts du workflow.`;
+
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: body
+            });
